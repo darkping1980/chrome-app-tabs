@@ -1,0 +1,9 @@
+Chrome App Tabs v0.3.4
+Copyright (C) 2026 darkping1980
+License: GNU General Public License v3.0 only (GPL-3.0-only), see LICENSE.txt.
+This program comes with ABSOLUTELY NO WARRANTY.
+
+Corresponding Source for this package (native host source, extension, install and build scripts):
+  https://github.com/darkping1980/chrome-app-tabs/tree/v0.3.4
+  https://github.com/darkping1980/chrome-app-tabs/archive/refs/tags/v0.3.4.zip
+Build: powershell -File tools\build-release.ps1 (see README.md, "For developers").
