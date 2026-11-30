@@ -36,7 +36,7 @@ the Chrome you already use, so you can switch between web pages and desktop prog
 
 - **Your own Chrome, unchanged.** Same profile, sign-in, bookmarks, cookies and extensions. No separate browser.
 - **Any normal Windows program** can become a Chrome tab: VS Code, DBeaver, File Explorer, Notepad, and so on.
-- **Drag and drop:** drag a program's title bar onto the top of a Chrome window (tab strip or address bar) to add it.
+- **Drag and drop:** drag a program's title bar onto the Chrome tab strip to add it.
 - **Management popup:** add, rename, move to, reopen or disconnect program tabs from the toolbar popup.
 - **Fast switching** between web pages and desktop programs, with optional global shortcuts.
 - **No changes to the programs.** Their files, settings and memory are never touched.
@@ -89,7 +89,7 @@ You do not need to clone or build anything. Everything comes from the GitHub rel
 2. Under **Assets**, download **`ChromeAppTabs-vX.Y.Z.zip`** (the latest stable version).
 3. (Optional) Check that the download is not damaged. Compare the result with the `.sha256` file on the same page:
    ```powershell
-   Get-FileHash .\ChromeAppTabs-v0.3.4.zip -Algorithm SHA256
+   Get-FileHash .\ChromeAppTabs-v0.3.5.zip -Algorithm SHA256
    ```
 
 ### Step 2 – Extract and run the installer
@@ -117,7 +117,7 @@ You do not need to clone or build anything. Everything comes from the GitHub rel
 11. With the **`extension`** folder open (or selected), click **Select Folder**.
 12. The **App Tabs** card appears and is enabled. Its ID is `bahmlmpijalpgcnbnkgplggendgjhdlk`.
 13. Click the **puzzle icon** (Extensions) in the Chrome toolbar and **pin** App Tabs.
-14. Click the **App Tabs** icon. The badge at the top right should say **호스트 v0.3.4 연결됨** ("host v0.3.4 connected").
+14. Click the **App Tabs** icon. The badge at the top right should say **호스트 v0.3.5 연결됨** ("host v0.3.5 connected").
 15. In the popup's **설정** (Settings) section, check that **프로그램 제목 표시줄을 Chrome 탭 표시줄로 끌어다 놓아 추가** (drag-and-drop) is ticked. It is on by default.
 
 > **Common mistakes**
@@ -130,8 +130,7 @@ You do not need to clone or build anything. Everything comes from the GitHub rel
 ### Add a program by drag and drop
 
 1. Start the program (for example, VS Code).
-2. Grab the program window by its **title bar** and drag it onto the **top of a Chrome window**: the tab strip, the address bar
-   row or the bookmarks bar. This also works when Chrome is maximized.
+2. Grab the program window by its **title bar** and drag it onto the **Chrome tab strip**. This also works when Chrome is maximized.
 3. A **blue drop zone** appears ("여기에 놓으면 Chrome 탭으로 추가" = "drop here to add as a Chrome tab"). Release the mouse.
 4. A new tab with the program's name and icon appears in that Chrome window, and the program is shown in the page area.
 
@@ -140,6 +139,7 @@ You do not need to clone or build anything. Everything comes from the GitHub rel
   mouse down a little and back up onto Chrome to drop again.
 - Press **Esc** while dragging to cancel; the window goes back.
 - A program that is already a tab is not added twice.
+- Drag an app tab out of the strip and release it away from other tab strips to restore the original program window. Drag its title bar back onto the strip to add it again.
 
 ### Add a program from the popup
 
@@ -234,7 +234,7 @@ Also check that the extension ID is `bahmlmpijalpgcnbnkgplggendgjhdlk`: it must 
 
 **Drag and drop does nothing.**
 Check that the drag-and-drop setting is on in the popup and the host is connected. Drag by the program's **title bar**
-(not by a tab or toolbar inside the program) and release over the **tab strip or address bar** of a Chrome window, where the
+(not by a tab or toolbar inside the program) and release over the **tab strip** of a Chrome window, where the
 blue zone is shown. If it still does not work,
 add the program from the popup instead.
 

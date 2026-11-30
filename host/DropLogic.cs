@@ -28,8 +28,8 @@ namespace AppTabs
         // after the cursor touched the top edge, the Snap layouts bar may be open below it: stay out of this depth
         // until the cursor has left it once (tunable; see docs/drag-drop-analysis.md)
         public const int SnapBarDepthDip = 120;
-        // the drop band must look like Chrome's own UI (tab strip + toolbar + bookmarks bar), never like a web page
-        public const int MinBandDip = 24, MaxBandDip = 220, FallbackBandDip = 41;
+        // 탭 행만 결합 대상으로 사용한다. 주소 표시줄과 본문은 포함하지 않는다.
+        public const int TabBandDip = 41;
         // caption buttons (minimize / maximize / close) on the right of the tab strip row
         public const int CaptionButtonsDip = 150, SideMarginDip = 8;
 
@@ -50,11 +50,8 @@ namespace AppTabs
             return DragKind.Unknown;
         }
 
-        // The drop zone of a Chrome browser window: its own UI above the web page, i.e. from the top of the window
-        // (of the monitor, when maximized: the frame hangs off-screen) down to the top of the web content.
-        // content = the Chrome_RenderWidgetHostHWND rect (null if unknown); a value that does not look like a band
-        // of browser UI is ignored and a tab-strip-only band is used instead. Returns null if there is no usable band.
-        public static N.RECT? Band(N.RECT win, N.RECT? content, bool zoomed, N.RECT monitor, double s)
+        // 최대화 창의 프레임은 화면 밖에 있으므로 모니터 경계로 잘라 탭 행을 계산한다.
+        public static N.RECT? Band(N.RECT win, bool zoomed, N.RECT monitor, double s)
         {
             var inner = win;
             if (zoomed)
@@ -62,12 +59,7 @@ namespace AppTabs
                 inner.L = Math.Max(win.L, monitor.L); inner.T = Math.Max(win.T, monitor.T);
                 inner.R = Math.Min(win.R, monitor.R); inner.B = Math.Min(win.B, monitor.B);
             }
-            int top = inner.T, bottom = top + Px(FallbackBandDip, s);
-            if (content.HasValue)
-            {
-                var c = content.Value; int band = c.T - top;
-                if (band >= Px(MinBandDip, s) && band <= Px(MaxBandDip, s) && c.L >= inner.L - 1 && c.R <= inner.R + 1) bottom = c.T;
-            }
+            int top = inner.T, bottom = top + Px(TabBandDip, s);
             var z = new N.RECT { L = inner.L + Px(SideMarginDip, s), T = top, R = inner.R - Px(CaptionButtonsDip, s), B = Math.Min(bottom, inner.B) };
             if (z.W < Px(100, s) || z.H < Px(16, s)) return null;
             return z;

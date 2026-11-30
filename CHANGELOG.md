@@ -2,6 +2,15 @@
 
 All notable changes to Chrome App Tabs are listed here. Versions follow `MAJOR.MINOR.PATCH`.
 
+## [0.3.5] – 2026-11-30
+
+### Fixed
+- Releasing an app tab outside Chrome's tab strips restores its existing Windows program window and its original placement. Moving it to an existing Chrome tab strip keeps the app attached.
+- The temporary Chrome tab is removed after the host confirms restoration, with a retry if Chrome is still finishing the drag.
+
+### Changed
+- Drag-to-add and its preview are limited to the top tab row. The address bar, bookmarks bar, and page body are excluded.
+
 ## [0.3.4] – 2026-11-28
 
 Program icons in the Windows **taskbar no longer flash or stay highlighted** (orange/red) after switching tabs.

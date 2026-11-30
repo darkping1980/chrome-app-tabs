@@ -88,7 +88,7 @@ const swT = (await waitFor(async () => (await cdp.send('Target.getTargets')).tar
 const { sessionId } = await cdp.send('Target.attachToTarget', { targetId: swT.targetId, flatten: true });
 const ev = (e) => cdp.eval(sessionId, e);
 const ping = await ev(`call('ping')`);
-check('DEV host connected', ping.version === '0.3.4', JSON.stringify(ping));
+check('DEV host connected', ping.version === '0.3.5', JSON.stringify(ping));
 const chrome = pj('find', 'Chrome_WidgetWin_1', 'WEB PAGE', proc.pid)[0].hwnd;
 // tab events seen by the extension, to diagnose a failed attempt
 await ev(`self.__tev=[];const T=()=>Date.now()%1e6;chrome.tabs.onCreated.addListener(t=>__tev.push('created '+t.id+' @'+T()));chrome.tabs.onRemoved.addListener(i=>__tev.push('removed '+i+' @'+T()));chrome.tabs.onActivated.addListener(a=>__tev.push('activated '+a.tabId+' @'+T()));true`);
@@ -177,7 +177,7 @@ for (const [ai, app] of apps.entries()) {
   check(`${app.name} M2 maximized Chrome, fast flick onto the tab strip -> added`, r.added && r.restored, brief(r) + ' ' + dropLine(r));
   // M3 toolbar / address bar row
   await prep(app, home); r = await attempt(app, [app.grab(rectOf(app.hwnd)), g.toolbar], { stepMs: 8, hold: 200 });
-  check(`${app.name} M3 maximized Chrome, drop on the address bar row -> added`, r.added && r.restored, brief(r) + ' ' + (r.added ? '' : dropLine(r)));
+  check(`${app.name} M3 maximized Chrome, drop on the address bar row -> nothing added`, !r.added && !r.highlight, brief(r) + ' ' + dropLine(r));
   // M4 page area: ordinary move
   await prep(app, home); r = await attempt(app, [app.grab(rectOf(app.hwnd)), g.page], { stepMs: 8, hold: 200 });
   check(`${app.name} M4 drop on the web page -> nothing added, plain move`, !r.added && !r.highlight && !eq(rectOf(app.hwnd), r.before), brief(r));
@@ -207,10 +207,10 @@ for (const [ai, app] of apps.entries()) {
   await prep(app, home);
   { const rr = rectOf(app.hwnd); r = await attempt(app, [[rr[0] + 120, rr[1] + 2], [rr[0] + 120, g.strip[1]]], { stepMs: 12, hold: 300 }); }
   check(`${app.name} M9 resize by the top edge into the strip -> nothing added`, !r.added, brief(r) + ' ' + dropLine(r));
-  // M10 repeated drops, maximized Chrome, alternating speed and release point (strip / toolbar)
+  // M10 repeated drops at different points on the maximized tab strip
   for (let i = 0; i < ROUNDS; i++) {
     await prep(app, homeOf(i));
-    const tgt = i % 2 ? g.toolbar : [g.strip[0] - 150 + 40 * (i % 5), g.strip[1] - 6 + 4 * (i % 4)];
+    const tgt = [g.strip[0] - 150 + 40 * (i % 5), g.strip[1] - 6 + 4 * (i % 4)];
     r = await attempt(app, [app.grab(rectOf(app.hwnd)), tgt], { stepMs: i % 3 === 0 ? 2 : 10, hold: i % 3 === 0 ? 0 : 150 });
     rate.max.n++; if (r.added && r.restored) rate.max.ok++; else console.log(`   round ${i} failed: ${brief(r)} ${dropLine(r)}`);
   }
@@ -218,7 +218,7 @@ for (const [ai, app] of apps.entries()) {
   chromeState(false); await sleep(800); g = geo();
   for (let i = 0; i < Math.max(3, ROUNDS / 2); i++) {
     await prep(app, [MON[0] + 300, MON[1] + 520]);
-    r = await attempt(app, [app.grab(rectOf(app.hwnd)), i % 2 ? g.toolbar : g.strip], { stepMs: i % 2 ? 2 : 12, hold: i % 2 ? 0 : 200 });
+    r = await attempt(app, [app.grab(rectOf(app.hwnd)), g.strip], { stepMs: i % 2 ? 2 : 12, hold: i % 2 ? 0 : 200 });
     rate.normal.n++; if (r.added && r.restored) rate.normal.ok++; else console.log(`   normal round ${i} failed: ${brief(r)} ${dropLine(r)}`);
   }
   console.log(`   ${app.name}: maximized ${rate.max.ok}/${rate.max.n}, normal ${rate.normal.ok}/${rate.normal.n} (cumulative)`);

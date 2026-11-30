@@ -62,7 +62,7 @@ async function onDropAdd(m) {
   const [l, t, w, h] = m.chromeRectDip || [0, 0, 0, 0];
   const dist = (x) => Math.abs(x.left - l) + Math.abs(x.top - t) + Math.abs(x.width - w) + Math.abs(x.height - h);
   cands.sort((a, b) => dist(a) - dist(b));
-  await handle({ type: 'add', win: m.win, windowId: cands[0].id }); // same path as the popup (duplicate check included)
+  await queueTabWork(() => handle({ type: 'add', win: m.win, windowId: cands[0].id }));
 }
 
 // ---------- storage ----------
@@ -102,9 +102,20 @@ async function ensureAttached(b) {
 }
 
 // ---------- tab switching ----------
+const tabMoves = new Map();
+const newWindows = new Map();
+let tabWork = Promise.resolve();
+function queueTabWork(work) {
+  const result = tabWork.then(work);
+  tabWork = result.catch(e => console.warn('[AppTabs] tab lifecycle', e));
+  return result;
+}
+
 async function onTabActive(tabId, windowId) {
+  if (tabMoves.has(tabId)) return;
   let tab;
   try { tab = await chrome.tabs.get(tabId); } catch { return; }
+  if (!tab.active || tab.windowId !== windowId || tabMoves.has(tabId)) return;
   const id = appIdFromUrl(tab.url || tab.pendingUrl);
   const active = await sessionGet('activeApp', {});
   const prev = active[windowId];
@@ -118,7 +129,10 @@ async function onTabActive(tabId, windowId) {
   }
 }
 
-chrome.tabs.onActivated.addListener(({ tabId, windowId }) => { pushHistory(tabId, windowId); onTabActive(tabId, windowId); });
+chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
+  pushHistory(tabId, windowId);
+  queueTabWork(() => onTabActive(tabId, windowId));
+});
 
 // recently used tabs per window (most recent last), for the "toggle" shortcut
 async function pushHistory(tabId, windowId) {
@@ -135,7 +149,7 @@ async function rememberTab(tab) {
   if (id) map[tab.id] = id; else delete map[tab.id];
   await sessionSet('tabApp', map);
 }
-chrome.tabs.onCreated.addListener(rememberTab);
+chrome.tabs.onCreated.addListener(tab => { queueTabWork(() => rememberTab(tab)); });
 
 // release the program: restore its original placement (never closes it)
 async function release(tabId, windowId) {
@@ -152,25 +166,94 @@ async function release(tabId, windowId) {
   await removeBinding(id);
 }
 
-chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
-  if (!info.url) { if (info.status === 'complete') rememberTab(tab); return; }
-  const map = await sessionGet('tabApp', {});
-  // the user typed a URL into the app tab's omnibox: the tab became a normal web tab
-  if (map[tabId] && appIdFromUrl(info.url) !== map[tabId]) await release(tabId, tab.windowId);
-  await rememberTab(tab);
+chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
+  if (!info.url && info.status !== 'complete') return;
+  queueTabWork(async () => {
+    const map = await sessionGet('tabApp', {});
+    // the user typed a URL into the app tab's omnibox: the tab became a normal web tab
+    if (info.url && map[tabId] && appIdFromUrl(info.url) !== map[tabId]) await release(tabId, tab.windowId);
+    await rememberTab(tab);
+  });
 });
 
-chrome.tabs.onRemoved.addListener((tabId, { windowId }) => release(tabId, windowId));
+chrome.tabs.onRemoved.addListener((tabId, { windowId }) => {
+  tabMoves.delete(tabId);
+  queueTabWork(() => release(tabId, windowId));
+});
 
-// a tab dragged to another Chrome window: forget it in the old window
-chrome.tabs.onDetached.addListener(async (tabId, { oldWindowId }) => {
-  const map = await sessionGet('tabApp', {});
-  const active = await sessionGet('activeApp', {});
-  if (map[tabId] && active[oldWindowId] === map[tabId]) {
-    active[oldWindowId] = null; await sessionSet('activeApp', active);
-    await call('deactivate', { app: map[tabId] }).catch(() => {});
+chrome.windows.onCreated.addListener(win => {
+  if (win.type === 'normal') newWindows.set(win.id, Date.now());
+});
+chrome.windows.onRemoved.addListener(id => newWindows.delete(id));
+
+chrome.tabs.onDetached.addListener((tabId, { oldWindowId }) => {
+  // Chrome은 드래그 중에도 임시 창을 만든다. 놓기 전에는 프로그램 창을 복원하지 않는다.
+  tabMoves.set(tabId, { oldWindowId, started: Date.now() });
+  queueTabWork(async () => {
+    const id = (await sessionGet('tabApp', {}))[tabId];
+    if (!id) return;
+    const active = await sessionGet('activeApp', {});
+    if (active[oldWindowId] === id) {
+      delete active[oldWindowId];
+      await sessionSet('activeApp', active);
+      await call('deactivate', { app: id });
+    }
+  });
+});
+
+chrome.tabs.onAttached.addListener((tabId, { newWindowId }) => {
+  const move = tabMoves.get(tabId);
+  if (move) finishTabMove(tabId, newWindowId, move).catch(e => console.warn('[AppTabs] tab move', e));
+});
+
+async function finishTabMove(tabId, windowId, move) {
+  let restored = false;
+  try {
+    const tab = await chrome.tabs.get(tabId);
+    const id = appIdFromUrl(tab.url || tab.pendingUrl);
+    if (!id) return;
+    while (tabMoves.get(tabId) === move && (await call('dragButton')).down)
+      await new Promise(resolve => setTimeout(resolve, 75));
+    // 버튼을 놓을 때 발생한 마지막 탭 이동 이벤트까지 처리할 시간을 준다.
+    await new Promise(resolve => setTimeout(resolve, 100));
+    await queueTabWork(async () => {
+      if (tabMoves.get(tabId) !== move) return;
+      const created = newWindows.get(windowId);
+      if (windowId === move.oldWindowId || created === undefined || created < move.started - 1000) return;
+      const tabs = await chrome.tabs.query({ windowId });
+      if (tabs.length !== 1 || tabs[0].id !== tabId || appIdFromUrl(tabs[0].url || tabs[0].pendingUrl) !== id) return;
+      const binding = (await getBindings())[id];
+      if (!binding || binding.lost || tabMoves.get(tabId) !== move) return;
+      // 같은 HWND를 복원한다. 호스트가 성공을 확인한 뒤에만 임시 Chrome 탭을 닫는다.
+      await call('detach', { app: id, foreground: true, hwnd: binding.hwnd, pid: binding.pid });
+      restored = true;
+      newWindows.delete(windowId);
+      // 버튼 해제 직후 Chrome이 탭 편집 잠금을 유지하는 경우가 있다.
+      let closeError;
+      for (let attempt = 0; ; attempt++) {
+        const current = await chrome.tabs.get(tabId).catch(() => null);
+        if (!current || appIdFromUrl(current.url || current.pendingUrl) !== id) break;
+        try {
+          await chrome.tabs.remove(tabId);
+          break;
+        } catch (e) {
+          if (attempt >= 9) { closeError = e; break; }
+          await new Promise(resolve => setTimeout(resolve, 150));
+        }
+      }
+      const map = await sessionGet('tabApp', {});
+      delete map[tabId];
+      await sessionSet('tabApp', map);
+      await removeBinding(id);
+      if (closeError) throw closeError;
+    });
+  } finally {
+    if (tabMoves.get(tabId) === move) {
+      tabMoves.delete(tabId);
+      if (!restored) await queueTabWork(() => onTabActive(tabId, windowId));
+    }
   }
-});
+}
 
 // ---------- keyboard shortcuts (work even while the external program has focus: "global") ----------
 async function goToTab(win, tab) {
@@ -257,7 +340,8 @@ async function handle(msg, sender = {}) {
     }
     case 'rename': return updateBinding(msg.app, { name: (msg.name || '').trim().slice(0, 60) || 'App' });
     case 'resume': // the app tab page got focus back (Esc in omnibox, click on the page)
-      if (sender.tab && sender.tab.active) await call('resume', { app: msg.app }).catch(() => {});
+      if (sender.tab && sender.tab.active && !tabMoves.has(sender.tab.id))
+        await call('resume', { app: msg.app }).catch(() => {});
       return true;
     case 'getSettings': return getSettings();
     case 'setSettings': {
@@ -275,7 +359,8 @@ async function handle(msg, sender = {}) {
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === 'peeked') return; // broadcast for app pages only
-  handle(msg, sender).then(r => sendResponse({ ok: true, result: r }), e => sendResponse({ ok: false, error: String(e.message || e) }));
+  const result = msg.type === 'add' ? queueTabWork(() => handle(msg, sender)) : handle(msg, sender);
+  result.then(r => sendResponse({ ok: true, result: r }), e => sendResponse({ ok: false, error: String(e.message || e) }));
   return true;
 });
 
@@ -286,5 +371,5 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   const map = {};
   for (const t of tabs) map[t.id] = appIdFromUrl(t.url);
   await sessionSet('tabApp', map);
-  for (const t of tabs) if (t.active) await onTabActive(t.id, t.windowId);
+  for (const t of tabs) if (t.active) await queueTabWork(() => onTabActive(t.id, t.windowId));
 })();

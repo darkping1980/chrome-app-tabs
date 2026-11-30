@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // This program comes with ABSOLUTELY NO WARRANTY. It is free software: you can redistribute it
 // and/or modify it under the terms of the GNU General Public License version 3 (see LICENSE).
-// Drag-to-add: drag a program window by its title bar onto the top of a Chrome window (tab strip / toolbar) to add it as a tab.
+// Drag-to-add: drag a program window by its title bar onto the Chrome tab strip.
 //
 // Only official, out-of-process mechanisms are used:
 //  * SetWinEventHook(EVENT_SYSTEM_MOVESIZESTART/END, WINEVENT_OUTOFCONTEXT): Windows tells us when ANY window
@@ -33,6 +33,8 @@ namespace AppTabs
     {
         [StructLayout(LayoutKind.Sequential)] public struct MONITORINFO { public int cbSize; public N.RECT rcMonitor, rcWork; public int dwFlags; }
         [DllImport("user32.dll")] public static extern bool GetCursorPos(out N.POINT p);
+        [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
+        [DllImport("user32.dll")] public static extern int GetSystemMetrics(int index);
         [DllImport("user32.dll")] public static extern IntPtr MonitorFromPoint(N.POINT p, uint flags);
         [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
         [DllImport("user32.dll")] public static extern IntPtr MonitorFromRect(ref N.RECT r, uint flags);
@@ -368,7 +370,7 @@ namespace AppTabs
             return new ZoneHit { Ok = true, Chrome = found, Zone = band.Value, Reason = "zone" };
         }
 
-        // Chrome's UI band (tab strip, toolbar, bookmarks bar), cached per drag as long as the Chrome window keeps its rect
+        // 창 크기가 유지되는 동안 탭 행의 결합 영역을 재사용한다.
         static N.RECT? BandOf(DragState d, IntPtr chrome)
         {
             var w = N.Rect(chrome);
@@ -377,7 +379,7 @@ namespace AppTabs
             bool zoomed = N.IsZoomed(chrome);
             var mon = N2.MonitorRect(N2.MonitorFromWindow(chrome, N2.MONITOR_DEFAULTTONEAREST));
             double s = N.GetDpiForWindow(chrome) / 96.0; if (s <= 0) s = 1;
-            var band = DropLogic.Band(w, ContentRect(chrome), zoomed, mon, s);
+            var band = DropLogic.Band(w, zoomed, mon, s);
             d.Zones[chrome] = new KeyValuePair<N.RECT, N.RECT?>(w, band);
             return band;
         }

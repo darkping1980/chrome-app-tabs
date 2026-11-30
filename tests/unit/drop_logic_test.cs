@@ -62,24 +62,23 @@ namespace AppTabs.Tests
 
             // ---------- band (drop zone)
             var mon1 = R(0, 0, 1920, 1080);
-            var b1 = DropLogic.Band(R(100, 100, 1500, 1000), R(101, 187, 1499, 999), false, mon1, 1.0);
-            Check("normal Chrome: band = window top .. content top", b1.HasValue && DropLogic.SameRect(b1.Value, R(108, 100, 1350, 187)), S(b1));
-            var b2 = DropLogic.Band(R(-8, -8, 1928, 1040), R(0, 80, 1920, 1032), true, mon1, 1.0);
-            Check("maximized Chrome: band clipped to the monitor, includes the toolbar", b2.HasValue && DropLogic.SameRect(b2.Value, R(8, 0, 1770, 80)), S(b2));
-            var b3 = DropLogic.Band(R(100, 100, 1500, 1000), R(101, 600, 1499, 999), false, mon1, 1.0);
-            Check("content top far down (not browser UI) -> tab-strip-only fallback", b3.HasValue && b3.Value.T == 100 && b3.Value.B == 141, S(b3));
-            var b4 = DropLogic.Band(R(100, 100, 1500, 1000), null, false, mon1, 1.0);
-            Check("no content rect -> tab-strip-only fallback", b4.HasValue && b4.Value.B == 141, S(b4));
-            var b5 = DropLogic.Band(R(100, 100, 1500, 1000), R(101, 110, 1499, 999), false, mon1, 1.0);
-            Check("content top too close (fullscreen-like) -> fallback, never a sliver", b5.HasValue && b5.Value.B == 141, S(b5));
-            var b6 = DropLogic.Band(R(1920, 6, 3840, 1038), R(1920, 140, 3840, 1038), false, R(1920, 6, 3840, 1086), 1.5);
-            Check("150% DPI on a second monitor: scaled margins", b6.HasValue && DropLogic.SameRect(b6.Value, R(1932, 6, 3615, 140)), S(b6));
-            var b7 = DropLogic.Band(R(-1928, -8, 8, 1040), R(-1920, 80, 0, 1032), true, R(-1920, 0, 0, 1080), 1.0);
-            Check("maximized on a monitor left of the primary (negative coordinates)", b7.HasValue && DropLogic.SameRect(b7.Value, R(-1912, 0, -150, 80)), S(b7));
-            var b8 = DropLogic.Band(R(100, 100, 300, 400), R(101, 187, 299, 399), false, mon1, 1.0);
+            var b1 = DropLogic.Band(R(100, 100, 1500, 1000), false, mon1, 1.0);
+            Check("normal Chrome: tab row only", b1.HasValue && DropLogic.SameRect(b1.Value, R(108, 100, 1350, 141)), S(b1));
+            var b2 = DropLogic.Band(R(-8, -8, 1928, 1040), true, mon1, 1.0);
+            Check("maximized Chrome: tab row clipped to monitor", b2.HasValue && DropLogic.SameRect(b2.Value, R(8, 0, 1770, 41)), S(b2));
+            var b3 = DropLogic.Band(R(100, 100, 1500, 1000), false, mon1, 1.25);
+            Check("125% DPI scales the tab row", b3.HasValue && b3.Value.B == 151, S(b3));
+            var b4 = DropLogic.Band(R(100, 100, 1500, 1000), false, mon1, 2.0);
+            Check("200% DPI scales the tab row", b4.HasValue && b4.Value.B == 182, S(b4));
+            Check("tab strip lower boundary is excluded", b1.HasValue && DropLogic.Contains(b1.Value, P(500, 140)) && !DropLogic.Contains(b1.Value, P(500, 141)));
+            var b6 = DropLogic.Band(R(1920, 6, 3840, 1038), false, R(1920, 6, 3840, 1086), 1.5);
+            Check("150% DPI on a second monitor: scaled margins", b6.HasValue && DropLogic.SameRect(b6.Value, R(1932, 6, 3615, 68)), S(b6));
+            var b7 = DropLogic.Band(R(-1928, -8, 8, 1040), true, R(-1920, 0, 0, 1080), 1.0);
+            Check("maximized on a monitor left of the primary (negative coordinates)", b7.HasValue && DropLogic.SameRect(b7.Value, R(-1912, 0, -150, 41)), S(b7));
+            Check("toolbar and body are outside the drop zone", b1.HasValue && !DropLogic.Contains(b1.Value, P(500, 150)) && !DropLogic.Contains(b1.Value, P(500, 600)));
+            var b8 = DropLogic.Band(R(100, 100, 300, 400), false, mon1, 1.0);
             Check("tiny Chrome window -> no band", !b8.HasValue, S(b8));
-            var b9 = DropLogic.Band(R(100, 100, 1500, 1000), R(101, 330, 1499, 999), false, mon1, 1.0);
-            Check("very tall top UI (>220 DIP) is not trusted", b9.HasValue && b9.Value.B == 141, S(b9));
+            Check("shallow Chrome window -> no band", !DropLogic.Band(R(100, 100, 1500, 110), false, mon1, 1.0).HasValue);
 
             // ---------- snap edge
             Check("snap edge at 100%: y < top+8", DropLogic.InSnapEdge(P(500, 7), mon1, 1.0) && !DropLogic.InSnapEdge(P(500, 8), mon1, 1.0));
@@ -87,7 +86,7 @@ namespace AppTabs.Tests
             Check("snap edge on an offset monitor (top=6)", DropLogic.InSnapEdge(P(2500, 13), R(1920, 6, 3840, 1086), 1.0) && !DropLogic.InSnapEdge(P(2500, 14), R(1920, 6, 3840, 1086), 1.0));
 
             // ---------- decisions
-            var zone = R(8, 0, 1770, 80);
+            var zone = b2.Value;
             var start = R(400, 500, 1100, 950);
             N.RECT final;
 

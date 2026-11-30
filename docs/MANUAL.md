@@ -26,7 +26,7 @@ It overlays the real program window on Chrome's page area; it never modifies, in
    it should show **호스트 v0.3.4 연결됨** (host v0.3.4 connected).
 
 ## 3. Use
-- **Drag and drop:** drag a program's title bar onto the top of a Chrome window (tab strip or address bar row); release over the blue drop zone. Esc cancels.
+- **Drag and drop:** drag a program's title bar onto the Chrome tab strip and release over the blue drop zone. Esc cancels.
 - **Popup:** App Tabs icon → **프로그램 추가** (Add program) → click a window. Use the search box to filter.
 - Click a web tab to see the web page; click the program tab to see the program again.
 - Popup → **연결된 프로그램** (Connected programs): rename (edit + Enter), **이동** (go to), **탭 다시 열기** (reopen tab), **연결 해제** (disconnect; the program keeps running).

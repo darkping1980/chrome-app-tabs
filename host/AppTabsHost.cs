@@ -117,7 +117,7 @@ namespace AppTabs
         public static string Mode = "zorder"; // how to "hide": zorder (put behind Chrome) | minimize
         public static bool PeekOnOmnibox = true; // drop the app behind Chrome while the omnibox has focus
         static int repositions, peeks;
-        const string Version = "0.3.4";
+        const string Version = "0.3.5";
 
         [STAThread]
         static int Main(string[] args)
@@ -238,7 +238,16 @@ namespace AppTabs
                     case "attach": reply["state"] = AttachCmd(Get(msg, "app"), Get(msg, "token"), new IntPtr(Convert.ToInt64(msg["hwnd"]))); break;
                     case "activate": Activate(Get(msg, "app")); break;
                     case "deactivate": Deactivate(Get(msg, "app")); break;
-                    case "detach": Detach(Get(msg, "app")); break;
+                    case "dragButton":
+                        // 주 버튼을 오른쪽으로 바꾼 Windows 설정도 따른다.
+                        int primaryButton = N2.GetSystemMetrics(23 /*SM_SWAPBUTTON*/) == 0 ? 1 : 2;
+                        reply["down"] = (N2.GetAsyncKeyState(primaryButton) & 0x8000) != 0;
+                        break;
+                    case "detach":
+                        if (Get(msg, "foreground") == "True")
+                            DetachToForeground(Get(msg, "app"), new IntPtr(Convert.ToInt64(msg["hwnd"])), Convert.ToUInt32(msg["pid"]));
+                        else Detach(Get(msg, "app"));
+                        break;
                     case "setMode": Mode = Get(msg, "mode") == "minimize" ? "minimize" : "zorder"; break;
                     case "stats":
                         var p = Process.GetCurrentProcess(); p.Refresh();
@@ -520,17 +529,40 @@ namespace AppTabs
             Attachment a;
             if (!Att.TryGetValue(id, out a)) return;
             Restore(a); Att.Remove(id); SaveState();
+            UpdateKeyHook();
             Log("detach " + id);
         }
 
-        static void Restore(Attachment a)
+        static void DetachToForeground(string id, IntPtr hwnd, uint pid)
+        {
+            // 재사용된 창 핸들을 거부하고, 기존 창의 배치만 되돌린다.
+            if (!N.IsWindow(hwnd) || N.Pid(hwnd) != pid) throw new Exception("window not found");
+            Attachment a;
+            if (Att.TryGetValue(id, out a))
+            {
+                if (a.App != hwnd || a.AppPid != pid || !Restore(a))
+                    throw new Exception("cannot restore attached window");
+                Att.Remove(id);
+                SaveState();
+                UpdateKeyHook();
+            }
+            if (N.IsIconic(hwnd)) N.ShowWindow(hwnd, N.SW_RESTORE);
+            // Windows가 포커스 전환을 거절해도 복원된 창은 보이도록 올린다.
+            N.SetWindowPos(hwnd, N.HWND_TOP, 0, 0, 0, 0,
+                N.SWP_NOMOVE | N.SWP_NOSIZE | N.SWP_NOACTIVATE | N.SWP_NOOWNERZORDER | N.SWP_SHOWWINDOW);
+            ForceForeground(hwnd);
+            Log("detach to foreground " + id + " hwnd=" + hwnd);
+        }
+
+        static bool Restore(Attachment a)
         {
             a.Active = false; a.Peeking = false;
-            if (!N.IsWindow(a.App) || N.Pid(a.App) != a.AppPid) return;
+            if (!N.IsWindow(a.App) || N.Pid(a.App) != a.AppPid) return false;
             var p = a.Original;
-            if (p.showCmd == 2 /*SW_SHOWMINIMIZED*/) p.showCmd = 1; // never leave it minimized after a detach
-            N.SetWindowPlacement(a.App, ref p);
+            if (p.showCmd == 2 || p.showCmd == 6 || p.showCmd == 7) p.showCmd = 1;
+            if (!N.SetWindowPlacement(a.App, ref p)) return false;
             if (a.HasOriginalRect) RestoreRect(a.App, p.showCmd, a.OriginalRect);
+            return true;
         }
 
         // A window snapped by Windows (half screen, Snap layouts) has a placement whose "normal" rect is its size from
