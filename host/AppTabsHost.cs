@@ -117,7 +117,7 @@ namespace AppTabs
         public static string Mode = "zorder"; // how to "hide": zorder (put behind Chrome) | minimize
         public static bool PeekOnOmnibox = true; // drop the app behind Chrome while the omnibox has focus
         static int repositions, peeks;
-        const string Version = "0.3.5";
+        const string Version = "0.3.6";
 
         [STAThread]
         static int Main(string[] args)

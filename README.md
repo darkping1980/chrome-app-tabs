@@ -89,7 +89,7 @@ You do not need to clone or build anything. Everything comes from the GitHub rel
 2. Under **Assets**, download **`ChromeAppTabs-vX.Y.Z.zip`** (the latest stable version).
 3. (Optional) Check that the download is not damaged. Compare the result with the `.sha256` file on the same page:
    ```powershell
-   Get-FileHash .\ChromeAppTabs-v0.3.5.zip -Algorithm SHA256
+   Get-FileHash .\ChromeAppTabs-v0.3.6.zip -Algorithm SHA256
    ```
 
 ### Step 2 – Extract and run the installer
@@ -117,7 +117,7 @@ You do not need to clone or build anything. Everything comes from the GitHub rel
 11. With the **`extension`** folder open (or selected), click **Select Folder**.
 12. The **App Tabs** card appears and is enabled. Its ID is `bahmlmpijalpgcnbnkgplggendgjhdlk`.
 13. Click the **puzzle icon** (Extensions) in the Chrome toolbar and **pin** App Tabs.
-14. Click the **App Tabs** icon. The badge at the top right should say **호스트 v0.3.5 연결됨** ("host v0.3.5 connected").
+14. Click the **App Tabs** icon. The badge at the top right should say **호스트 v0.3.6 연결됨** ("host v0.3.6 connected").
 15. In the popup's **설정** (Settings) section, check that **프로그램 제목 표시줄을 Chrome 탭 표시줄로 끌어다 놓아 추가** (drag-and-drop) is ticked. It is on by default.
 
 > **Common mistakes**

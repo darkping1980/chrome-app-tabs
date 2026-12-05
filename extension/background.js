@@ -111,11 +111,14 @@ function queueTabWork(work) {
   return result;
 }
 
+// 탭 이동 중인 창은 활성화를 보류한다. 호스트의 activate는 포커스를 가져가 Chrome의 드래그를 방해한다.
+const isHeld = (windowId) => [...tabMoves.values()].some(m => !m.released && m.windows.has(windowId));
+
 async function onTabActive(tabId, windowId) {
   if (tabMoves.has(tabId)) return;
   let tab;
   try { tab = await chrome.tabs.get(tabId); } catch { return; }
-  if (!tab.active || tab.windowId !== windowId || tabMoves.has(tabId)) return;
+  if (!tab.active || tab.windowId !== windowId || tabMoves.has(tabId) || isHeld(windowId)) return;
   const id = appIdFromUrl(tab.url || tab.pendingUrl);
   const active = await sessionGet('activeApp', {});
   const prev = active[windowId];
@@ -177,8 +180,10 @@ chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
 });
 
 chrome.tabs.onRemoved.addListener((tabId, { windowId }) => {
+  const move = tabMoves.get(tabId);
   tabMoves.delete(tabId);
   queueTabWork(() => release(tabId, windowId));
+  if (move && !move.released) queueTabWork(() => releaseHold(move));
 });
 
 chrome.windows.onCreated.addListener(win => {
@@ -188,7 +193,10 @@ chrome.windows.onRemoved.addListener(id => newWindows.delete(id));
 
 chrome.tabs.onDetached.addListener((tabId, { oldWindowId }) => {
   // Chrome은 드래그 중에도 임시 창을 만든다. 놓기 전에는 프로그램 창을 복원하지 않는다.
-  tabMoves.set(tabId, { oldWindowId, started: Date.now() });
+  // 한 번의 드래그가 여러 창을 거치면 거쳐 간 창을 모두 보류한다.
+  const previous = tabMoves.get(tabId);
+  const windows = new Set(previous && !previous.released ? previous.windows : []).add(oldWindowId);
+  tabMoves.set(tabId, { oldWindowId, windows, started: Date.now() });
   queueTabWork(async () => {
     const id = (await sessionGet('tabApp', {}))[tabId];
     if (!id) return;
@@ -206,16 +214,43 @@ chrome.tabs.onAttached.addListener((tabId, { newWindowId }) => {
   if (move) finishTabMove(tabId, newWindowId, move).catch(e => console.warn('[AppTabs] tab move', e));
 });
 
+// 보류를 풀고 거쳐 간 창의 현재 활성 탭을 반영한다. 끌던 탭이 있는 창(skipWindowId)은 호출자가 마지막에 처리한다.
+// 프로그램을 활성화해 포커스가 옮겨 갔으면 true를 돌려준다.
+async function releaseHold(move, skipWindowId) {
+  move.released = true;
+  let activated = false;
+  for (const windowId of move.windows) {
+    if (windowId === skipWindowId || isHeld(windowId)) continue;
+    const tab = (await chrome.tabs.query({ windowId }).catch(() => [])).find(t => t.active);
+    if (!tab) continue;
+    await onTabActive(tab.id, windowId).catch(e => console.warn('[AppTabs] tab move', e));
+    if (appIdFromUrl(tab.url || tab.pendingUrl)) activated = true;
+  }
+  return activated;
+}
+
+// 분리하지 않고 끝난 이동(취소, 다른 창으로 이동, 오류): 끌던 탭을 마지막에 반영해 포커스를 남긴다.
+async function settleTabMove(tabId, windowId, move) {
+  const focusMoved = !move.released && await releaseHold(move, windowId);
+  await onTabActive(tabId, windowId);
+  if (!focusMoved) return;
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  // 끌던 탭이 웹 페이지면 호스트가 포커스를 주지 않으므로 그 창을 다시 앞으로 가져온다.
+  if (tab && tab.active && !appIdFromUrl(tab.url || tab.pendingUrl))
+    await chrome.windows.update(tab.windowId, { focused: true });
+}
+
 async function finishTabMove(tabId, windowId, move) {
   let restored = false;
   try {
     const tab = await chrome.tabs.get(tabId);
     const id = appIdFromUrl(tab.url || tab.pendingUrl);
-    if (!id) return;
+    // 웹 탭의 이동도 버튼을 놓을 때까지 기다린다. 옆 프로그램 탭의 보류가 드래그 중에 풀리면 안 된다.
     while (tabMoves.get(tabId) === move && (await call('dragButton')).down)
       await new Promise(resolve => setTimeout(resolve, 75));
     // 버튼을 놓을 때 발생한 마지막 탭 이동 이벤트까지 처리할 시간을 준다.
     await new Promise(resolve => setTimeout(resolve, 100));
+    if (!id) return;
     await queueTabWork(async () => {
       if (tabMoves.get(tabId) !== move) return;
       const created = newWindows.get(windowId);
@@ -224,6 +259,9 @@ async function finishTabMove(tabId, windowId, move) {
       if (tabs.length !== 1 || tabs[0].id !== tabId || appIdFromUrl(tabs[0].url || tabs[0].pendingUrl) !== id) return;
       const binding = (await getBindings())[id];
       if (!binding || binding.lost || tabMoves.get(tabId) !== move) return;
+      // 옆 탭의 프로그램을 먼저 활성화해야 분리한 프로그램이 마지막에 앞으로 온다.
+      await releaseHold(move, windowId);
+      if (tabMoves.get(tabId) !== move) return;
       // 같은 HWND를 복원한다. 호스트가 성공을 확인한 뒤에만 임시 Chrome 탭을 닫는다.
       await call('detach', { app: id, foreground: true, hwnd: binding.hwnd, pid: binding.pid });
       restored = true;
@@ -250,7 +288,7 @@ async function finishTabMove(tabId, windowId, move) {
   } finally {
     if (tabMoves.get(tabId) === move) {
       tabMoves.delete(tabId);
-      if (!restored) await queueTabWork(() => onTabActive(tabId, windowId));
+      if (!restored) await queueTabWork(() => settleTabMove(tabId, windowId, move));
     }
   }
 }

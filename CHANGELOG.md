@@ -2,6 +2,19 @@
 
 All notable changes to Chrome App Tabs are listed here. Versions follow `MAJOR.MINOR.PATCH`.
 
+## [0.3.6] – 2026-12-05
+
+### Fixed
+- Tearing out an app tab could be disturbed when another program tab took its place: that program was activated, and took the focus, while the mouse button was still held. Program tabs in the windows a dragged tab leaves are now activated only after the button is released. The same applies when dragging a web tab next to a program tab.
+- After a tear-out, a move to another Chrome window or a cancelled drag, tabs are activated in a fixed order, so the restored program or the moved tab is brought forward last.
+
+### Unchanged
+- A torn-out program window is still restored to its original placement, not to where the tab was released. Chrome's own tab dragging is not modified.
+
+### Tested / known issues
+- 13 tab move tests (8 new) and 47 drag decision tests passed; tab separation was confirmed in manual use on Windows. The automated tests with a real Chrome window were not run for this version.
+- This fixes the focus conflict only. It is not claimed to resolve every difference between monitor setups, and touch or pen dragging was not addressed or verified.
+
 ## [0.3.5] – 2026-11-30
 
 ### Fixed
